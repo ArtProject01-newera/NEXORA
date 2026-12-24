@@ -566,7 +566,7 @@ async function loadStaticManifest(): Promise<{
   changelog: string[];
 }> {
   try {
-    const res = await fetch('/apk-manifest.json', { cache: 'no-store' });
+    const res = await fetch('./apk-manifest.json', { cache: 'no-store' });
     if (!res.ok) {
       return { requirements: DEFAULT_APK_REQUIREMENTS, changelog: [] };
     }
