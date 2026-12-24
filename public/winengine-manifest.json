@@ -377,7 +377,7 @@
       "bundleId": "base-bundle",
       "translationEngine": "none",
       "downloadUrl": null,
-      "officialSource": "https://github.com/ArtProject01-newera/nextgen3",
+      "officialSource": "https://github.com/ArtProject01-newera/NEXORA",
       "supportedArchitectures": ["arm64-v8a", "armeabi-v7a", "x86_64"],
       "fileSizeBytes": 0,
       "sha256": null,
