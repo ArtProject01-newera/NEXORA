@@ -362,7 +362,7 @@ export const ApkDownloadApp: React.FC<ApkDownloadAppProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-start gap-3.5">
             <img
-              src="/nexora-icon-192.png"
+              src="./nexora-icon-192.png"
               alt="NEXORA"
               className="h-14 w-14 shrink-0 object-contain drop-shadow-[0_8px_20px_rgba(67,56,202,0.4)]"
             />
