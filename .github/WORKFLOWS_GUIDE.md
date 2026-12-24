@@ -7,8 +7,8 @@ Tersedia 3 workflow di folder `.github/workflows/`:
    - Menggunakan **Node.js 22**, **npm**, **Java 21 (Temurin)**, **Capacitor 7**, serta otomatis menerima lisensi dan memasang komponen Android SDK (`compileSdkVersion` otomatis terdeteksi, bawaan Android SDK 35).
    - Menjalankan `npm run lint`, `npm run build`, `cap add/sync android`, `./gradlew assembleDebug` (atau `assembleRelease` bertanda tangan bila secret keystore diisi), memverifikasi tanda tangan dengan `apksigner verify`, menghitung `SHA256SUMS.txt`, dan menghasilkan `apk-manifest.json`.
    - **Otomatis mempublikasikan ke GitHub Releases publik** (tanpa perlu login, link HTTPS permanen, tidak expired):
-     - Direct APK terbaru: `https://github.com/ArtProject01-newera/nextgen3/releases/latest/download/ArtDesk-latest.apk`
-     - Halaman rilis & riwayat versi: `https://github.com/ArtProject01-newera/nextgen3/releases`
+     - Direct APK terbaru: `https://github.com/ArtProject01-newera/NEXORA/releases/latest/download/ArtDesk-latest.apk`
+     - Halaman rilis & riwayat versi: `https://github.com/ArtProject01-newera/NEXORA/releases`
    - **Secret opsional untuk APK release bertanda tangan**:
      - `ANDROID_KEYSTORE_BASE64`
      - `ANDROID_KEYSTORE_PASSWORD`
