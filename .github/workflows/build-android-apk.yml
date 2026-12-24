@@ -663,7 +663,7 @@ jobs:
             const minSdk = Number(process.env.ACTUAL_MIN_SDK || "23");
             const androidLabelMap = { 21: "Android 5.0 (API 21)", 22: "Android 5.1 (API 22)", 23: "Android 6.0 (API 23)", 24: "Android 7.0 (API 24)" };
             const minAndroidVersion = androidLabelMap[minSdk] || `Android API ${minSdk}`;
-            const repo = process.env.GITHUB_REPOSITORY || "ArtProject01-newera/nextgen3";
+            const repo = process.env.GITHUB_REPOSITORY || "ArtProject01-newera/NEXORA";
             const manifest = {
               schema: "artdesk-apk-distribution-v1",
               appName: "NEXORA",
