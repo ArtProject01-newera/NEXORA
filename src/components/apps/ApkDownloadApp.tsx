@@ -331,7 +331,7 @@ export const ApkDownloadApp: React.FC<ApkDownloadAppProps> = ({
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 pb-3 dark:border-white/10">
           <div className="flex items-center gap-3">
             <img
-              src="/nexora-icon-192.png"
+              src="./nexora-icon-192.png"
               alt="NEXORA"
               className="h-11 w-11 object-contain drop-shadow-md"
             />
