@@ -640,7 +640,7 @@ jobs:
             exit 1
           fi
 
-          VERSIONED_NAME="ArtDesk-v${APP_VERSION}-universal.apk"
+          VERSIONED_NAME="ArtDesk-v${APP_VERSION}-arm64-v8a.apk"
           cp "$SOURCE_APK" "output/${VERSIONED_NAME}"
           cp "$SOURCE_APK" "output/ArtDesk-latest.apk"
 
@@ -672,7 +672,7 @@ jobs:
               releasesPageUrl: `https://github.com/${repo}/releases`,
               latestReleasePageUrl: `https://github.com/${repo}/releases/latest`,
               latestDirectApkUrl: `https://github.com/${repo}/releases/latest/download/ArtDesk-latest.apk`,
-              versionedApkUrl: `https://github.com/${repo}/releases/download/${process.env.RELEASE_TAG}/ArtDesk-v${process.env.APP_VERSION}-universal.apk`,
+              versionedApkUrl: `https://github.com/${repo}/releases/download/${process.env.RELEASE_TAG}/ArtDesk-v${process.env.APP_VERSION}-arm64-v8a.apk`,
               version: process.env.APP_VERSION,
               versionCode: Number(process.env.VERSION_CODE || "5"),
               published: true,
