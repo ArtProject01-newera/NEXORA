@@ -207,7 +207,7 @@ export const CompanionProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const probePublicAsset = useCallback((fileName: string) => {
     if (typeof window === 'undefined' || probedFilesRef.current.has(fileName)) return;
     probedFilesRef.current.add(fileName);
-    const url = `/assets/anime/${fileName}`;
+    const url = `./assets/anime/${fileName}`;
     fetch(url, { method: 'HEAD' })
       .then((res) => {
         const ct = res.headers.get('content-type') || '';
@@ -725,7 +725,7 @@ export const CompanionProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { src: uploaded, isCustomPng: true };
       }
       if (publicAssetsAvailable.has(meta.assetFileName)) {
-        return { src: `/assets/anime/${meta.assetFileName}`, isCustomPng: true };
+        return { src: `./assets/anime/${meta.assetFileName}`, isCustomPng: true };
       }
       return { src: COMPANION_PORTRAITS[meta.basePortrait], isCustomPng: false };
     },
