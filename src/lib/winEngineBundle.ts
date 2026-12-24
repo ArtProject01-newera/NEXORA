@@ -328,7 +328,7 @@ export const BUNDLE_COMPONENT_CATALOG: BundleComponentSpec[] = [
       'Provisioned directly inside app-private storage by the Java Android Native installer (no external download required).',
     chunkId: 'chunk-environment',
     description: 'Manages isolated Wine prefixes, snapshots, rollback points, and resource limits.',
-    officialSource: 'https://github.com/ArtProject01-newera/nextgen3',
+    officialSource: 'https://github.com/ArtProject01-newera/NEXORA',
     sha256Expected: null,
     requiresRoot: false,
     targetAbi: 'universal',
