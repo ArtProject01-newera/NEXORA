@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import type { CompanionExpressionMeta } from '../types/companion';
 
-export const ISLAND_PEEK_PNG = '/assets/anime/island_peek.png';
+export const ISLAND_PEEK_PNG = './assets/anime/island_peek.png';
 
 interface AnimeCompanionAvatarProps {
   meta: CompanionExpressionMeta;
