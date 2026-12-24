@@ -548,7 +548,7 @@ jobs:
             if (!gradle.includes("abiFilters")) {
               gradle = gradle.replace(
                 /(defaultConfig\s*\{)/,
-                "$1\n        ndk {\n            abiFilters 'arm64-v8a'\n        }"
+                "$1\n        ndk {\n            abiFilters \"arm64-v8a\"\n        }"
               );
             }
             if (!gradle.includes("useLegacyPackaging")) {
@@ -678,7 +678,7 @@ jobs:
               published: true,
               updatedAt: process.env.UPDATED_AT,
               fileName: "ArtDesk-latest.apk",
-              versionedFileName: `ArtDesk-v${process.env.APP_VERSION}-universal.apk`,
+              versionedFileName: `ArtDesk-v${process.env.APP_VERSION}-arm64-v8a.apk`,
               fileSizeBytes: Number(process.env.FILE_SIZE_BYTES),
               sha256: process.env.SHA256_HASH,
               buildType: process.env.SIGNED_STATUS,
