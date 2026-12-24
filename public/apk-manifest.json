@@ -28,7 +28,7 @@
     "screenSupport": "Smartphone & Tablet (potret dan lanskap adaptif)"
   },
   "changelog": [
-    "Naik versi ke 1.0.0-build.5 (versionCode 5) dan penyamaan repositori ke ArtProject01-newera/nextgen3.",
+    "Naik versi ke 1.0.0-build.5 (versionCode 5) dan penyamaan repositori ke ArtProject01-newera/NEXORA.",
     "Perbaikan deteksi native bridge Windows Engine (window.ArtDeskWinEngineNative || window.ArtDeskWinEngine) dan tombol Buka Windows Engine / Jalankan File .exe untuk integrasi Winlator Jalur 1.",
     "Preset default aman Mali-G57 MC2: WineD3D / OpenGL ES dan Box64 Compatibility (tanpa default Turnip).",
     "Optimasi aset web dan konfigurasi Android (extractNativeLibs=true, useLegacyPackaging=true, abiFilters arm64-v8a)."
