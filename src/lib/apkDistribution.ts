@@ -15,7 +15,7 @@ import { computeSha256Hex, formatEta, formatSpeed } from './downloadSecurity';
 import { loadStored, saveStored } from './storage';
 
 export const APK_REPO_OWNER = 'ArtProject01-newera';
-export const APK_REPO_NAME = 'nextgen3';
+export const APK_REPO_NAME = 'NEXORA';
 export const APK_REPO_SLUG = `${APK_REPO_OWNER}/${APK_REPO_NAME}`;
 export const APK_RELEASES_PAGE_URL = `https://github.com/${APK_REPO_SLUG}/releases`;
 export const APK_LATEST_RELEASE_PAGE_URL = `https://github.com/${APK_REPO_SLUG}/releases/latest`;
