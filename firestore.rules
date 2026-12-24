@@ -1,0 +1,235 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'artDeskId', 'username', 'email',
+          'accountType', 'cloudSyncEnabled', 'createdAt', 'lastLogin', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'artDeskId', 'username', 'email', 'avatarUrl',
+          'accountType', 'cloudSyncEnabled', 'createdAt', 'lastLogin', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.artDeskId is string && data.artDeskId.size() >= 7 && data.artDeskId.size() <= 40 && data.artDeskId.matches('^AD-[A-Z0-9]{4,16}$')
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && data.accountType in ['standard', 'google', 'microsoft', 'linked']
+        && data.cloudSyncEnabled is bool
+        && data.createdAt is timestamp
+        && data.lastLogin is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'theme', 'accentColor', 'transparency', 'windowOpacity',
+          'animations', 'lowRamMode', 'iconSize', 'autoArrange', 'showDesktopLabels',
+          'taskbarSize', 'taskbarAlign', 'showSearchInTaskbar', 'showDynamicIsland',
+          'fontScale', 'nightLight', 'use24HourClock', 'showSecondsInClock',
+          'wallpaperId', 'wallpaperFit', 'wallpaperFocalX', 'wallpaperFocalY',
+          'wallpaperDimAmount', 'shortcuts', 'pinnedStartIds', 'pinnedTaskbarIds', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'theme', 'accentColor', 'transparency', 'windowOpacity',
+          'animations', 'lowRamMode', 'iconSize', 'autoArrange', 'showDesktopLabels',
+          'taskbarSize', 'taskbarAlign', 'showSearchInTaskbar', 'showDynamicIsland',
+          'fontScale', 'nightLight', 'use24HourClock', 'showSecondsInClock',
+          'wallpaperId', 'wallpaperFit', 'wallpaperFocalX', 'wallpaperFocalY',
+          'wallpaperDimAmount', 'shortcuts', 'pinnedStartIds', 'pinnedTaskbarIds', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.theme in ['dark', 'light']
+        && data.accentColor in ['blue', 'slate', 'emerald', 'amber']
+        && data.transparency is bool
+        && data.windowOpacity is number && data.windowOpacity >= 70 && data.windowOpacity <= 100
+        && data.animations is bool
+        && data.lowRamMode is bool
+        && data.iconSize in ['small', 'medium', 'large']
+        && data.autoArrange is bool
+        && data.showDesktopLabels is bool
+        && data.taskbarSize in ['compact', 'normal', 'large']
+        && data.taskbarAlign in ['center', 'left']
+        && data.showSearchInTaskbar is bool
+        && data.showDynamicIsland is bool
+        && data.fontScale is number && data.fontScale >= 0.85 && data.fontScale <= 1.25
+        && data.nightLight is bool
+        && data.use24HourClock is bool
+        && data.showSecondsInClock is bool
+        && data.wallpaperId is string && data.wallpaperId.size() >= 1 && data.wallpaperId.size() <= 80
+        && data.wallpaperFit in ['cover', 'contain', 'fill', 'center']
+        && data.wallpaperFocalX is number && data.wallpaperFocalX >= 0 && data.wallpaperFocalX <= 100
+        && data.wallpaperFocalY is number && data.wallpaperFocalY >= 0 && data.wallpaperFocalY <= 100
+        && data.wallpaperDimAmount is number && data.wallpaperDimAmount >= 0 && data.wallpaperDimAmount <= 65
+        && data.shortcuts is list && data.shortcuts.size() <= 40
+        && (data.shortcuts.size() == 0 || data.shortcuts[0] is map)
+        && data.pinnedStartIds is list && data.pinnedStartIds.size() <= 30
+        && (data.pinnedStartIds.size() == 0 || data.pinnedStartIds[0] is string)
+        && data.pinnedTaskbarIds is list && data.pinnedTaskbarIds.size() <= 20
+        && (data.pinnedTaskbarIds.size() == 0 || data.pinnedTaskbarIds[0] is string)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDevice(data, userId) {
+      return data.keys().hasAll(['ownerId', 'deviceName', 'platform', 'createdAt', 'lastActive'])
+        && data.keys().hasOnly(['ownerId', 'deviceName', 'platform', 'createdAt', 'lastActive'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 80
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 40
+        && data.createdAt is timestamp
+        && data.lastActive is timestamp;
+    }
+
+    function isValidLoginHistory(data, userId) {
+      return data.keys().hasAll(['ownerId', 'provider', 'deviceLabel', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'provider', 'deviceLabel', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.provider in ['password', 'google.com', 'microsoft.com']
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    // ---- /users/{userId} (PII Isolated, Owner-Only) ----
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      // Owner can initialize their own profile on sign-up (before or after email verification)
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().lastLogin == request.time
+        && incoming().updatedAt == request.time;
+
+      // Profile mutations enforce verification, immutability, action-based keys, and server timestamps
+      allow update: if isOwner(userId)
+        && isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().artDeskId == existing().artDeskId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarUrl', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['cloudSyncEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'email', 'updatedAt'])
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['lastLogin', 'updatedAt']) && incoming().lastLogin == request.time)
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // ---- /users/{userId}/sync/{syncId} ----
+      match /sync/{syncId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(syncId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isVerified()
+          && isValidId(userId)
+          && isValidId(syncId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidSyncPreferences(incoming(), userId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isVerified()
+          && isValidId(userId)
+          && isValidId(syncId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidSyncPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'theme', 'accentColor', 'transparency', 'windowOpacity',
+            'animations', 'lowRamMode', 'iconSize', 'autoArrange', 'showDesktopLabels',
+            'taskbarSize', 'taskbarAlign', 'showSearchInTaskbar', 'showDynamicIsland',
+            'fontScale', 'nightLight', 'use24HourClock', 'showSecondsInClock',
+            'wallpaperId', 'wallpaperFit', 'wallpaperFocalX', 'wallpaperFocalY',
+            'wallpaperDimAmount', 'shortcuts', 'pinnedStartIds', 'pinnedTaskbarIds', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(syncId);
+      }
+
+      // ---- /users/{userId}/devices/{deviceId} ----
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isVerified()
+          && isValidId(userId)
+          && isValidId(deviceId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidDevice(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().lastActive == request.time;
+
+        allow update: if isOwner(userId)
+          && isVerified()
+          && isValidId(userId)
+          && isValidId(deviceId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidDevice(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().lastActive == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'platform', 'lastActive']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+      }
+
+      // ---- /users/{userId}/loginHistory/{entryId} (Append-only) ----
+      match /loginHistory/{entryId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isVerified()
+          && isValidId(userId)
+          && isValidId(entryId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidLoginHistory(incoming(), userId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+      }
+    }
+  }
+}

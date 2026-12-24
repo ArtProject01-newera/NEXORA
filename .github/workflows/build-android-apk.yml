@@ -1,0 +1,748 @@
+name: Build Android APK (NEXORA)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Jenis build APK'
+        required: true
+        type: choice
+        default: debug
+        options:
+          - debug
+          - release
+      app_id:
+        description: 'Android Application ID (dipakai jika folder android/ belum ada)'
+        required: false
+        type: string
+        default: com.artdesk.launcher
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build & Publish Public NEXORA APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      REQUESTED_BUILD_TYPE: ${{ github.event.inputs.build_type || 'auto' }}
+      APP_ID: ${{ github.event.inputs.app_id || 'com.artdesk.launcher' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools cmdline-tools;latest'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+          cache-read-only: false
+
+      - name: Determine build type, version & validate parameters
+        shell: bash
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$REQUESTED_BUILD_TYPE" = "auto" ]; then
+            if [ "$HAS_KEYSTORE" = "true" ]; then
+              BUILD_TYPE="release"
+            else
+              BUILD_TYPE="debug"
+            fi
+          else
+            BUILD_TYPE="$REQUESTED_BUILD_TYPE"
+          fi
+
+          if [[ ! "$BUILD_TYPE" =~ ^(debug|release)$ ]]; then
+            echo "::error::Invalid BUILD_TYPE value: $BUILD_TYPE"
+            exit 1
+          fi
+          if [[ ! "$APP_ID" =~ ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$ ]]; then
+            echo "::error::Invalid Android APP_ID format: $APP_ID"
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APP_VERSION="${GITHUB_REF_NAME#v}"
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          else
+            PKG_VER="$(node -p "require('./package.json').version || '1.0.0'")"
+            if [ "$PKG_VER" = "0.0.0" ] || [ -z "$PKG_VER" ]; then
+              PKG_VER="1.0.0"
+            fi
+            MIN_VC=5
+            if [ "${GITHUB_RUN_NUMBER}" -gt "${MIN_VC}" ]; then
+              VC="${GITHUB_RUN_NUMBER}"
+            else
+              VC="${MIN_VC}"
+            fi
+            APP_VERSION="${PKG_VER}-build.${VC}"
+            RELEASE_TAG="latest"
+          fi
+          if [ "${GITHUB_RUN_NUMBER}" -gt 5 ]; then
+            VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          else
+            VERSION_CODE="5"
+          fi
+
+          {
+            echo "BUILD_TYPE=$BUILD_TYPE"
+            echo "APP_VERSION=$APP_VERSION"
+            echo "VERSION_CODE=$VERSION_CODE"
+            echo "RELEASE_TAG=$RELEASE_TAG"
+            echo "HAS_KEYSTORE=$HAS_KEYSTORE"
+          } >> "$GITHUB_ENV"
+
+          echo "Building NEXORA APK v${APP_VERSION} (versionCode=${VERSION_CODE}, type=${BUILD_TYPE}, tag=${RELEASE_TAG})"
+
+      - name: Install web dependencies
+        shell: bash
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci --legacy-peer-deps || npm install --legacy-peer-deps --no-audit --no-fund
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
+
+      - name: TypeScript check (lint)
+        run: npm run lint
+
+      - name: Build web bundle (dist/)
+        run: npm run build
+
+      - name: Verify web build output
+        shell: bash
+        run: |
+          test -f dist/index.html || (echo "::error::dist/index.html missing after vite build" && exit 1)
+          test -d dist/assets || (echo "::error::dist/assets missing after vite build" && exit 1)
+
+      - name: Install Capacitor & scaffold Android project
+        shell: bash
+        run: |
+          if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
+            APP_ID="$APP_ID" node -e '
+              const fs = require("fs");
+              const config = {
+                appId: process.env.APP_ID,
+                appName: "ArtDesk / NEXORA",
+                webDir: "dist",
+                server: {
+                  androidScheme: "https",
+                  hostname: "artdesk.local"
+                }
+              };
+              fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
+            '
+          fi
+
+          MISSING_RUNTIME=()
+          for pkg in @capacitor/core @capacitor/android; do
+            if [ ! -f "node_modules/$pkg/package.json" ]; then
+              MISSING_RUNTIME+=("$pkg@^7.0.0")
+            fi
+          done
+
+          MISSING_CLI=()
+          if [ ! -f "node_modules/@capacitor/cli/package.json" ]; then
+            MISSING_CLI+=("@capacitor/cli@^7.0.0")
+          fi
+
+          if [ "${#MISSING_RUNTIME[@]}" -gt 0 ] || [ "${#MISSING_CLI[@]}" -gt 0 ]; then
+            npm install --no-save --legacy-peer-deps --no-audit --no-fund "${MISSING_RUNTIME[@]}" "${MISSING_CLI[@]}"
+          fi
+
+          if [ ! -d "android" ]; then
+            ./node_modules/.bin/cap add android
+          fi
+          ./node_modules/.bin/cap sync android
+
+          test -f android/app/src/main/assets/public/index.html || (echo "::error::Capacitor failed to sync dist/index.html into android assets" && exit 1)
+
+      - name: Configure Adaptive Orientation & ConfigChanges (AndroidManifest)
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            if (!fs.existsSync(manifestPath)) {
+              console.error("::error::AndroidManifest.xml not found at " + manifestPath);
+              process.exit(1);
+            }
+
+            let manifest = fs.readFileSync(manifestPath, "utf8");
+            const requiredConfigChanges = "orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation";
+
+            // Support both landscape & portrait seamlessly without restarting the Activity on rotation
+            manifest = manifest.replace(/<activity\b([^>]*)>/g, (full, attrs) => {
+              let updated = attrs;
+              if (/android:screenOrientation\s*=/.test(updated)) {
+                updated = updated.replace(/android:screenOrientation\s*=\s*"[^"]*"/, "android:screenOrientation=\"fullSensor\"");
+              } else {
+                updated += " android:screenOrientation=\"fullSensor\"";
+              }
+              if (/android:configChanges\s*=/.test(updated)) {
+                updated = updated.replace(/android:configChanges\s*=\s*"[^"]*"/, `android:configChanges="${requiredConfigChanges}"`);
+              } else {
+                updated += ` android:configChanges="${requiredConfigChanges}"`;
+              }
+              if (/android:resizeableActivity\s*=/.test(updated)) {
+                updated = updated.replace(/android:resizeableActivity\s*=\s*"[^"]*"/, "android:resizeableActivity=\"true\"");
+              } else {
+                updated += " android:resizeableActivity=\"true\"";
+              }
+              return `<activity${updated}>`;
+            });
+
+            fs.writeFileSync(manifestPath, manifest, "utf8");
+            console.log("Updated AndroidManifest.xml with android:screenOrientation=\"fullSensor\", resizeableActivity=\"true\", and configChanges");
+          '
+
+          grep -q 'android:screenOrientation="fullSensor"' android/app/src/main/AndroidManifest.xml || (echo "::error::Failed to verify adaptive orientation in AndroidManifest.xml" && exit 1)
+          cat android/app/src/main/AndroidManifest.xml
+
+      - name: Apply Official NEXORA Branding & Adaptive Launcher Icon
+        shell: bash
+        run: |
+          # Ensure Android launcher label uses official NEXORA brand name
+          STRINGS_XML="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STRINGS_XML" ]; then
+            node -e '
+              const fs = require("fs");
+              const p = "android/app/src/main/res/values/strings.xml";
+              let xml = fs.readFileSync(p, "utf8");
+              xml = xml.replace(/<string name="app_name">[^<]*<\/string>/g, "<string name=\"app_name\">NEXORA</string>");
+              xml = xml.replace(/<string name="title_activity_main">[^<]*<\/string>/g, "<string name=\"title_activity_main\">NEXORA</string>");
+              fs.writeFileSync(p, xml, "utf8");
+              console.log("Updated strings.xml app_name and title_activity_main to NEXORA");
+            '
+          fi
+
+          ICON_SRC="public/nexora-icon-512.png"
+          
+          if [ -f "$ICON_SRC" ]; then
+            if ! command -v convert >/dev/null 2>&1; then
+              sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick || true
+            fi
+            if command -v convert >/dev/null 2>&1; then
+              # Legacy & round launcher icons across all Android densities
+              for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+                DENSITY="${spec%%:*}"
+                SIZE="${spec##*:}"
+                DIR="android/app/src/main/res/mipmap-${DENSITY}"
+                mkdir -p "$DIR"
+                convert "$ICON_SRC" -background "#070514" -alpha remove -alpha off -resize "${SIZE}x${SIZE}" "$DIR/ic_launcher.png"
+                convert "$ICON_SRC" -background "#070514" -alpha remove -alpha off -resize "${SIZE}x${SIZE}" \( +clone -threshold -1 -negate -fill white -draw "circle $((SIZE/2)),$((SIZE/2)) $((SIZE/2)),0" \) -alpha off -compose copy_opacity -composite "$DIR/ic_launcher_round.png"
+              done
+
+              # Android Adaptive Icon foreground (108dp canvas with safe-zone padding so wordmark is never cropped)
+              for spec in "mdpi:108" "hdpi:162" "xhdpi:216" "xxhdpi:324" "xxxhdpi:432"; do
+                DENSITY="${spec%%:*}"
+                FG_SIZE="${spec##*:}"
+                INNER_SIZE=$((FG_SIZE * 68 / 100))
+                DIR="android/app/src/main/res/mipmap-${DENSITY}"
+                mkdir -p "$DIR"
+                convert "$ICON_SRC" -trim +repage -resize "${INNER_SIZE}x${INNER_SIZE}" -gravity center -background none -extent "${FG_SIZE}x${FG_SIZE}" "$DIR/ic_launcher_foreground.png"
+              done
+
+              # Adaptive icon background color & mipmap-anydpi-v26 descriptors
+              node -e '
+                const fs = require("fs");
+                fs.mkdirSync("android/app/src/main/res/values", { recursive: true });
+                fs.mkdirSync("android/app/src/main/res/mipmap-anydpi-v26", { recursive: true });
+                fs.writeFileSync(
+                  "android/app/src/main/res/values/ic_launcher_background.xml",
+                  "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"ic_launcher_background\">#070514</color>\n</resources>\n"
+                );
+                const adaptiveXml =
+                  "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                  "<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" +
+                  "    <background android:drawable=\"@color/ic_launcher_background\" />\n" +
+                  "    <foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />\n" +
+                  "</adaptive-icon>\n";
+                fs.writeFileSync("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", adaptiveXml);
+                fs.writeFileSync("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml", adaptiveXml);
+              '
+              echo "Applied official NEXORA launcher icons & Android adaptive icons across all densities."
+            else
+              echo "::warning::ImageMagick convert unavailable; skipping mipmap resize"
+            fi
+          fi
+
+      - name: Inject Java Native Windows Engine & Dependencies
+        shell: bash
+        run: |
+          if [ -d "android-native/app/src/main/java" ]; then
+            mkdir -p android/app/src/main/java
+            cp -r android-native/app/src/main/java/* android/app/src/main/java/
+            echo "Copied native Java Windows Engine sources into android/app/src/main/java/"
+          fi
+
+          test -f android/app/src/main/assets/public/winengine-manifest.json || (echo "::error::winengine-manifest.json missing in Android assets" && exit 1)
+
+          node -e '
+            const fs = require("fs");
+
+            // 1. Add WorkManager, OkHttp, Apache Commons Compress, XZ, and Media3 ExoPlayer dependencies
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const marker = "// ARTDESK_WINENGINE_DEPS";
+            if (!gradle.includes(marker)) {
+              const depsBlock = [
+                "",
+                marker,
+                "android {",
+                "    packaging {",
+                "        resources {",
+                "            excludes += [",
+                "                \"META-INF/DEPENDENCIES\",",
+                "                \"META-INF/LICENSE\",",
+                "                \"META-INF/LICENSE.txt\",",
+                "                \"META-INF/NOTICE\",",
+                "                \"META-INF/NOTICE.txt\",",
+                "                \"META-INF/AL2.0\",",
+                "                \"META-INF/LGPL2.1\"",
+                "            ]",
+                "        }",
+                "    }",
+                "}",
+                "",
+                "dependencies {",
+                "    implementation \"androidx.work:work-runtime:2.9.1\"",
+                "    implementation \"com.squareup.okhttp3:okhttp:4.12.0\"",
+                "    implementation \"org.apache.commons:commons-compress:1.27.1\"",
+                "    implementation \"org.tukaani:xz:1.10\"",
+                "    implementation \"androidx.core:core:1.13.1\"",
+                "    implementation \"androidx.media3:media3-exoplayer:1.4.1\"",
+                "    implementation \"androidx.media3:media3-common:1.4.1\"",
+                "}",
+                ""
+              ].join("\n");
+              fs.writeFileSync(gradlePath, gradle + depsBlock, "utf8");
+              console.log("Added WorkManager, OkHttp, Commons Compress, XZ, Media3 ExoPlayer dependencies and packaging excludes to build.gradle");
+            }
+
+            // 2. Add required permissions and WorkManager foreground service metadata
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let manifest = fs.readFileSync(manifestPath, "utf8");
+            const perms = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.ACCESS_WIFI_STATE",
+              "android.permission.CHANGE_WIFI_STATE",
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.READ_PHONE_STATE",
+              "android.permission.BLUETOOTH_CONNECT",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.MANAGE_EXTERNAL_STORAGE",
+              "android.permission.QUERY_ALL_PACKAGES",
+              "android.permission.REQUEST_INSTALL_PACKAGES",
+              "android.permission.REQUEST_DELETE_PACKAGES",
+              "android.permission.READ_MEDIA_IMAGES",
+              "android.permission.READ_MEDIA_VIDEO",
+              "android.permission.READ_MEDIA_AUDIO"
+            ];
+            for (const p of perms) {
+              if (!manifest.includes(`android:name="${p}"`)) {
+                manifest = manifest.replace(
+                  /<application\b/,
+                  `    <uses-permission android:name="${p}" />\n\n    <application`
+                );
+              }
+            }
+            if (!manifest.includes(`android:name="android.permission.BLUETOOTH"`)) {
+              manifest = manifest.replace(
+                /<application\b/,
+                `    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n\n    <application`
+              );
+            }
+            if (!manifest.includes("android.permission.READ_EXTERNAL_STORAGE")) {
+              manifest = manifest.replace(
+                /<application\b/,
+                `    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n\n    <application`
+              );
+            }
+            if (!manifest.includes("<queries>")) {
+              const queriesBlock = [
+                "    <queries>",
+                "        <intent>",
+                "            <action android:name=\"android.intent.action.MAIN\" />",
+                "            <category android:name=\"android.intent.category.LAUNCHER\" />",
+                "        </intent>",
+                "        <intent>",
+                "            <action android:name=\"android.intent.action.VIEW\" />",
+                "            <data android:scheme=\"https\" />",
+                "        </intent>",
+                "        <intent>",
+                "            <action android:name=\"android.intent.action.VIEW\" />",
+                "            <data android:scheme=\"http\" />",
+                "        </intent>",
+                "    </queries>",
+                "",
+                "    <application"
+              ].join("\n");
+              manifest = manifest.replace(/<application\b/, queriesBlock);
+            }
+            if (!manifest.includes("android:hardwareAccelerated=")) {
+              manifest = manifest.replace(
+                /<application\b/,
+                `<application android:hardwareAccelerated="true"`
+              );
+            }
+            if (/android:extractNativeLibs\s*=/.test(manifest)) {
+              manifest = manifest.replace(/android:extractNativeLibs\s*=\s*"[^"]*"/, `android:extractNativeLibs="true"`);
+            } else {
+              manifest = manifest.replace(
+                /<application\b/,
+                `<application android:extractNativeLibs="true"`
+              );
+            }
+            // Enable Picture-in-Picture on MainActivity for fullscreen HTML5 video playback
+            if (!manifest.includes("android:supportsPictureInPicture=")) {
+              manifest = manifest.replace(
+                /<activity\b([^>]*?)(\s*\/?)>/,
+                `<activity$1 android:supportsPictureInPicture="true"$2>`
+              );
+            }
+            if (!manifest.includes("androidx.work.impl.foreground.SystemForegroundService")) {
+              manifest = manifest.replace(
+                /<\/application>/,
+                `        <service\n            android:name="androidx.work.impl.foreground.SystemForegroundService"\n            android:foregroundServiceType="dataSync"\n            tools:node="merge" />\n    </application>`
+              );
+              if (!manifest.includes("xmlns:tools=")) {
+                manifest = manifest.replace(
+                  /<manifest\b/,
+                  `<manifest xmlns:tools="http://schemas.android.com/tools"`
+                );
+              }
+            }
+            fs.writeFileSync(manifestPath, manifest, "utf8");
+
+            // 3. Extend res/xml/file_paths.xml so FileProvider can safely serve external storage via content:// URIs
+            const xmlDir = "android/app/src/main/res/xml";
+            fs.mkdirSync(xmlDir, { recursive: true });
+            const filePathsPath = `${xmlDir}/file_paths.xml`;
+            const filePathsXml = [
+              `<?xml version="1.0" encoding="utf-8"?>`,
+              `<paths xmlns:android="http://schemas.android.com/apk/res/android">`,
+              `    <external-path name="my_images" path="." />`,
+              `    <cache-path name="my_cache_images" path="." />`,
+              `    <files-path name="internal_files" path="." />`,
+              `    <external-files-path name="external_app_files" path="." />`,
+              `</paths>`,
+              ``
+            ].join("\n");
+            fs.writeFileSync(filePathsPath, filePathsXml, "utf8");
+
+            // 4. Configure fullscreen no-bars launch style so status/nav bars never flash on startup
+            const stylesPath = "android/app/src/main/res/values/styles.xml";
+            if (fs.existsSync(stylesPath)) {
+              let styles = fs.readFileSync(stylesPath, "utf8");
+              if (!styles.includes("android:windowFullscreen")) {
+                styles = styles.replace(
+                  /<style name="AppTheme\.NoActionBarLaunch"([^>]*)>/,
+                  `<style name="AppTheme.NoActionBarLaunch"$1>\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowTranslucentStatus">true</item>\n        <item name="android:windowTranslucentNavigation">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>`
+                );
+                styles = styles.replace(
+                  /<style name="AppTheme\.NoActionBar"([^>]*)>/,
+                  `<style name="AppTheme.NoActionBar"$1>\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowTranslucentStatus">true</item>\n        <item name="android:windowTranslucentNavigation">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>`
+                );
+                fs.writeFileSync(stylesPath, styles, "utf8");
+              }
+            }
+            console.log("Updated AndroidManifest.xml, file_paths.xml, and styles.xml for full storage access & immersive fullscreen");
+          '
+
+      - name: Install required Android SDK packages & accept licenses
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK_DIR" ]; then
+            echo "::error::ANDROID_SDK_ROOT / ANDROID_HOME is not configured"
+            exit 1
+          fi
+          echo "sdk.dir=$SDK_DIR" > android/local.properties
+
+          COMPILE_SDK="35"
+          if [ -f "android/variables.gradle" ]; then
+            DETECTED="$(grep -E 'compileSdkVersion\s*=\s*[0-9]+' android/variables.gradle | grep -oE '[0-9]+' | head -n 1 || true)"
+            if [ -n "$DETECTED" ]; then
+              COMPILE_SDK="$DETECTED"
+            fi
+          fi
+          echo "Target Android compileSdkVersion: $COMPILE_SDK"
+
+          SDKMANAGER="$(which sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            { yes || true; } | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "cmdline-tools;latest" "platform-tools" "platforms;android-${COMPILE_SDK}" "build-tools;${COMPILE_SDK}.0.0" || \
+              "$SDKMANAGER" "platform-tools" "platforms;android-${COMPILE_SDK}"
+          else
+            echo "::warning::sdkmanager not found; relying on preinstalled SDK components in runner"
+          fi
+
+          if [ -f "android/gradle.properties" ]; then
+            if ! grep -q "org.gradle.jvmargs" android/gradle.properties; then
+              echo "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8" >> android/gradle.properties
+            fi
+          else
+            echo "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8" > android/gradle.properties
+          fi
+
+          # Apply dynamic versionCode/versionName and inspect minSdkVersion for broad Android compatibility
+          node -e '
+            const fs = require("fs");
+            const varsPath = "android/variables.gradle";
+            let minSdk = 23;
+            if (fs.existsSync(varsPath)) {
+              const vars = fs.readFileSync(varsPath, "utf8");
+              const m = vars.match(/minSdkVersion\s*=\s*(\d+)/);
+              if (m) minSdk = Number(m[1]);
+              console.log("Detected Capacitor minSdkVersion=" + minSdk + " (note: Android 5.0 API 21 requires all dependencies to support API 21; Capacitor 7 floor is API 23 / Android 6.0).");
+            }
+            const appGradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(appGradlePath, "utf8");
+            const vCode = process.env.VERSION_CODE || "5";
+            const vName = (process.env.APP_VERSION || "1.0.0-build.5").replace(/"/g, "");
+            if (/versionCode\s+\d+/.test(gradle)) {
+              gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + vCode);
+            }
+            if (/versionName\s+"[^"]*"/.test(gradle)) {
+              gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${vName}"`);
+            }
+            if (!gradle.includes("abiFilters")) {
+              gradle = gradle.replace(
+                /(defaultConfig\s*\{)/,
+                "$1\n        ndk {\n            abiFilters 'arm64-v8a'\n        }"
+              );
+            }
+            if (!gradle.includes("useLegacyPackaging")) {
+              gradle = gradle.replace(
+                /(android\s*\{)/,
+                "$1\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }"
+              );
+            }
+            fs.writeFileSync(appGradlePath, gradle, "utf8");
+            fs.appendFileSync(process.env.GITHUB_ENV, "ACTUAL_MIN_SDK=" + minSdk + "\n");
+          '
+
+          chmod +x android/gradlew
+
+      - name: Build Android APK (Debug)
+        if: env.BUILD_TYPE == 'debug'
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Build Android APK (Release)
+        if: env.BUILD_TYPE == 'release'
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Sign Release APK (if keystore secrets configured)
+        if: env.BUILD_TYPE == 'release'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          SIGNED_APK="android/app/build/outputs/apk/release/app-release-signed.apk"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::warning::Signing secrets not set; uploading unsigned release APK (note: Android Package Installer requires a signed APK — use auto/debug or configure keystore secrets)."
+            exit 0
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/artdesk-release.keystore"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in $SDK_DIR/build-tools"
+            exit 1
+          fi
+
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "$SIGNED_APK" \
+            "$UNSIGNED_APK"
+
+          "$APKSIGNER" verify "$SIGNED_APK"
+
+      - name: Collect APK, Verify Signature, Checksum & Manifest
+        shell: bash
+        run: |
+          rm -rf output
+          mkdir -p output
+
+          SOURCE_APK=""
+          SIGNED_STATUS="debug-signed"
+          if [ "$BUILD_TYPE" = "release" ]; then
+            if [ -f "android/app/build/outputs/apk/release/app-release-signed.apk" ]; then
+              SOURCE_APK="android/app/build/outputs/apk/release/app-release-signed.apk"
+              SIGNED_STATUS="release-signed"
+            elif [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
+              SOURCE_APK="android/app/build/outputs/apk/release/app-release.apk"
+              SIGNED_STATUS="release-signed"
+            elif [ -f "android/app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+              SOURCE_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+              SIGNED_STATUS="unsigned"
+            fi
+          else
+            SOURCE_APK="$(find android/app/build/outputs/apk/debug -maxdepth 2 -name '*.apk' | head -n 1 || true)"
+            SIGNED_STATUS="debug-signed"
+          fi
+
+          if [ -z "$SOURCE_APK" ] || [ ! -s "$SOURCE_APK" ]; then
+            echo "::error::No non-empty APK file found after Gradle build"
+            ls -laR android/app/build/outputs/apk || true
+            exit 1
+          fi
+
+          VERSIONED_NAME="ArtDesk-v${APP_VERSION}-universal.apk"
+          cp "$SOURCE_APK" "output/${VERSIONED_NAME}"
+          cp "$SOURCE_APK" "output/ArtDesk-latest.apk"
+
+          # Verify APK ZIP header and signature (if signed)
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ] && [ "$SIGNED_STATUS" != "unsigned" ]; then
+            "$APKSIGNER" verify "output/ArtDesk-latest.apk"
+          fi
+
+          SHA256_HASH="$(sha256sum "output/ArtDesk-latest.apk" | awk '{print $1}')"
+          FILE_SIZE_BYTES="$(stat -c%s "output/ArtDesk-latest.apk")"
+          UPDATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          MIN_SDK="${ACTUAL_MIN_SDK:-23}"
+
+          (cd output && sha256sum "${VERSIONED_NAME}" ArtDesk-latest.apk > SHA256SUMS.txt)
+
+          node -e '
+            const fs = require("fs");
+            const minSdk = Number(process.env.ACTUAL_MIN_SDK || "23");
+            const androidLabelMap = { 21: "Android 5.0 (API 21)", 22: "Android 5.1 (API 22)", 23: "Android 6.0 (API 23)", 24: "Android 7.0 (API 24)" };
+            const minAndroidVersion = androidLabelMap[minSdk] || `Android API ${minSdk}`;
+            const repo = process.env.GITHUB_REPOSITORY || "ArtProject01-newera/nextgen3";
+            const manifest = {
+              schema: "artdesk-apk-distribution-v1",
+              appName: "NEXORA",
+              packageId: process.env.APP_ID || "com.artdesk.launcher",
+              githubRepo: repo,
+              releasesPageUrl: `https://github.com/${repo}/releases`,
+              latestReleasePageUrl: `https://github.com/${repo}/releases/latest`,
+              latestDirectApkUrl: `https://github.com/${repo}/releases/latest/download/ArtDesk-latest.apk`,
+              versionedApkUrl: `https://github.com/${repo}/releases/download/${process.env.RELEASE_TAG}/ArtDesk-v${process.env.APP_VERSION}-universal.apk`,
+              version: process.env.APP_VERSION,
+              versionCode: Number(process.env.VERSION_CODE || "5"),
+              published: true,
+              updatedAt: process.env.UPDATED_AT,
+              fileName: "ArtDesk-latest.apk",
+              versionedFileName: `ArtDesk-v${process.env.APP_VERSION}-universal.apk`,
+              fileSizeBytes: Number(process.env.FILE_SIZE_BYTES),
+              sha256: process.env.SHA256_HASH,
+              buildType: process.env.SIGNED_STATUS,
+              requirements: {
+                minAndroidVersion,
+                minSdkVersion: minSdk,
+                architectures: ["arm64-v8a"],
+                minRamMb: 1536,
+                recommendedRamMb: 3072,
+                minStorageMb: 150,
+                screenSupport: "Smartphone & Tablet (potret dan lanskap adaptif)"
+              }
+            };
+            fs.writeFileSync("output/apk-manifest.json", JSON.stringify(manifest, null, 2));
+          '
+
+          {
+            echo "VERSIONED_NAME=$VERSIONED_NAME"
+            echo "SHA256_HASH=$SHA256_HASH"
+            echo "FILE_SIZE_BYTES=$FILE_SIZE_BYTES"
+            echo "UPDATED_AT=$UPDATED_AT"
+            echo "SIGNED_STATUS=$SIGNED_STATUS"
+          } >> "$GITHUB_ENV"
+
+          echo "Generated public release assets:"
+          ls -lh output/
+          cat output/SHA256SUMS.txt
+
+      - name: Cleanup temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/artdesk-release.keystore"
+
+      - name: Publish Public GitHub Release (No Login Required)
+        uses: softprops/action-gh-release@v2
+        if: env.SIGNED_STATUS != 'unsigned'
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "NEXORA Launcher v${{ env.APP_VERSION }}"
+          make_latest: 'true'
+          generate_release_notes: true
+          body: |
+            ## Download APK Publik — NEXORA Launcher v${{ env.APP_VERSION }}
+
+            - **Direct APK URL (tanpa login, permanen):** https://github.com/${{ github.repository }}/releases/latest/download/ArtDesk-latest.apk
+            - **File:** `${{ env.VERSIONED_NAME }}` / `ArtDesk-latest.apk`
+            - **Ukuran:** `${{ env.FILE_SIZE_BYTES }}` bytes
+            - **Build Type:** `${{ env.SIGNED_STATUS }}`
+            - **Minimum Android:** API ${{ env.ACTUAL_MIN_SDK }}
+            - **Arsitektur:** `arm64-v8a` (target ringan Winlator Jalur 1)
+            - **SHA-256:** `${{ env.SHA256_HASH }}`
+            - **Diperbarui:** `${{ env.UPDATED_AT }}`
+
+            Pasang langsung melalui **Package Installer** bawaan Android — tidak membutuhkan akun developer, Windows Engine, atau Runtime tambahan.
+          files: |
+            output/ArtDesk-latest.apk
+            output/${{ env.VERSIONED_NAME }}
+            output/SHA256SUMS.txt
+            output/apk-manifest.json
+
+      - name: Upload ArtDesk-APK artifact (CI Backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArtDesk-APK
+          path: output/*
+          retention-days: 30
+          if-no-files-found: error

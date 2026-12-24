@@ -1,0 +1,36 @@
+{
+  "schema": "artdesk-apk-distribution-v1",
+  "appName": "ArtDesk / NEXORA",
+  "packageId": "com.artdesk.launcher",
+  "githubRepo": "ArtProject01-newera/nextgen3",
+  "releasesPageUrl": "https://github.com/ArtProject01-newera/nextgen3/releases",
+  "latestReleasePageUrl": "https://github.com/ArtProject01-newera/nextgen3/releases/latest",
+  "latestDirectApkUrl": "https://github.com/ArtProject01-newera/nextgen3/releases/latest/download/ArtDesk-latest.apk",
+  "latestManifestUrl": "https://github.com/ArtProject01-newera/nextgen3/releases/latest/download/apk-manifest.json",
+  "sha256SumsUrl": "https://github.com/ArtProject01-newera/nextgen3/releases/latest/download/SHA256SUMS.txt",
+  "version": "1.0.0-build.5",
+  "versionCode": 5,
+  "published": true,
+  "updatedAt": "2026-12-24T15:19:23.916Z",
+  "fileSizeBytes": null,
+  "sha256": null,
+  "buildType": null,
+  "requirements": {
+    "minAndroidVersion": "Android 6.0 (API 23)",
+    "minSdkVersion": 23,
+    "targetNote": "Target utama arm64-v8a (Xiaomi Redmi Note 15 4G, MediaTek Helio G100 Ultra, Mali-G57 MC2, HyperOS 3). Default grafis Windows Engine: WineD3D / OpenGL ES + Box64 Compatibility.",
+    "architectures": [
+      "arm64-v8a"
+    ],
+    "minRamMb": 1536,
+    "recommendedRamMb": 4096,
+    "minStorageMb": 150,
+    "screenSupport": "Smartphone & Tablet (potret dan lanskap adaptif)"
+  },
+  "changelog": [
+    "Naik versi ke 1.0.0-build.5 (versionCode 5) dan penyamaan repositori ke ArtProject01-newera/nextgen3.",
+    "Perbaikan deteksi native bridge Windows Engine (window.ArtDeskWinEngineNative || window.ArtDeskWinEngine) dan tombol Buka Windows Engine / Jalankan File .exe untuk integrasi Winlator Jalur 1.",
+    "Preset default aman Mali-G57 MC2: WineD3D / OpenGL ES dan Box64 Compatibility (tanpa default Turnip).",
+    "Optimasi aset web dan konfigurasi Android (extractNativeLibs=true, useLegacyPackaging=true, abiFilters arm64-v8a)."
+  ]
+}

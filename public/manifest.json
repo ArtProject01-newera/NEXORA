@@ -1,0 +1,24 @@
+{
+  "name": "NEXORA Launcher",
+  "short_name": "NEXORA",
+  "description": "Next-generation desktop launcher for Android and Web with adaptive Landscape and Portrait layouts.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#05040d",
+  "theme_color": "#3b28cc",
+  "icons": [
+    {
+      "src": "/nexora-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/nexora-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

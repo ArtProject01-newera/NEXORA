@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace "com.artdesk.launcher"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.artdesk.launcher"
+        minSdk 23
+        targetSdk 35
+        versionCode 5
+        versionName "1.0.0-build.5"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        // Target utama ringan untuk perangkat arm64-v8a (Redmi Note 15 4G / Helio G100 Ultra / Mali-G57 MC2)
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    // Wajib untuk ekstraksi native libs / runtime Wine & Box64 saat digabungkan ke APK Winlator (Jalur 1)
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:1.7.0"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:1.2.0"
+    implementation "androidx.core:core-splashscreen:1.0.1"
+    implementation "androidx.webkit:webkit:1.12.1"
+    implementation "androidx.work:work-runtime:2.9.1"
+    implementation project(':capacitor-android')
+}

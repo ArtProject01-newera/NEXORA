@@ -1,0 +1,6 @@
+{
+  "name": "ArtDesk Desktop Launcher",
+  "description": "Windows 11-inspired desktop launcher experience featuring draggable desktop icons, taskbar, Start Menu, Dynamic Island, File Explorer, Wallpaper Studio, Lock Screen, Quick Settings, and keyboard/mouse shortcuts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

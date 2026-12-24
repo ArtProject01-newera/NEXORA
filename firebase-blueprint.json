@@ -1,0 +1,203 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "ArtDesk User Profile",
+      "description": "Private ArtDesk ID account profile document owned exclusively by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "artDeskId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^AD-[A-Z0-9]{4,16}$",
+          "description": "Unique human-readable ArtDesk ID."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Display username for ArtDesk Desktop and Lock Screen."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Account email address (PII, owner-only)."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Profile avatar URL."
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["standard", "google", "microsoft", "linked"],
+          "description": "Primary authentication provider classification."
+        },
+        "cloudSyncEnabled": {
+          "type": "boolean",
+          "description": "Whether the user opted in to ArtDesk Cloud Sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ArtDesk profile was created."
+        },
+        "lastLogin": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent sign-in."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["ownerId", "artDeskId", "username", "email", "accountType", "cloudSyncEnabled", "createdAt", "lastLogin", "updatedAt"]
+    },
+    "SyncPreferences": {
+      "title": "ArtDesk Cloud Sync Preferences",
+      "description": "Synchronized launcher settings and desktop shortcut layout (never uploads device files or plaintext passwords).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"]
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": ["blue", "slate", "emerald", "amber"]
+        },
+        "transparency": { "type": "boolean" },
+        "windowOpacity": { "type": "number" },
+        "animations": { "type": "boolean" },
+        "lowRamMode": { "type": "boolean" },
+        "iconSize": {
+          "type": "string",
+          "enum": ["small", "medium", "large"]
+        },
+        "autoArrange": { "type": "boolean" },
+        "showDesktopLabels": { "type": "boolean" },
+        "taskbarSize": {
+          "type": "string",
+          "enum": ["compact", "normal", "large"]
+        },
+        "taskbarAlign": {
+          "type": "string",
+          "enum": ["center", "left"]
+        },
+        "showSearchInTaskbar": { "type": "boolean" },
+        "showDynamicIsland": { "type": "boolean" },
+        "fontScale": { "type": "number" },
+        "nightLight": { "type": "boolean" },
+        "use24HourClock": { "type": "boolean" },
+        "showSecondsInClock": { "type": "boolean" },
+        "wallpaperId": { "type": "string", "maxLength": 80 },
+        "wallpaperFit": {
+          "type": "string",
+          "enum": ["cover", "contain", "fill", "center"]
+        },
+        "wallpaperFocalX": { "type": "number" },
+        "wallpaperFocalY": { "type": "number" },
+        "wallpaperDimAmount": { "type": "number" },
+        "shortcuts": { "type": "array" },
+        "pinnedStartIds": { "type": "array" },
+        "pinnedTaskbarIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "theme",
+        "accentColor",
+        "transparency",
+        "windowOpacity",
+        "animations",
+        "lowRamMode",
+        "iconSize",
+        "autoArrange",
+        "showDesktopLabels",
+        "taskbarSize",
+        "taskbarAlign",
+        "showSearchInTaskbar",
+        "showDynamicIsland",
+        "fontScale",
+        "nightLight",
+        "use24HourClock",
+        "showSecondsInClock",
+        "wallpaperId",
+        "wallpaperFit",
+        "wallpaperFocalX",
+        "wallpaperFocalY",
+        "wallpaperDimAmount",
+        "shortcuts",
+        "pinnedStartIds",
+        "pinnedTaskbarIds",
+        "updatedAt"
+      ]
+    },
+    "UserDevice": {
+      "title": "Connected Device Record",
+      "description": "Device/browser session metadata registered under an ArtDesk ID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "platform": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastActive": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deviceName", "platform", "createdAt", "lastActive"]
+    },
+    "LoginHistoryEntry": {
+      "title": "Login History Entry",
+      "description": "Append-only sign-in event record for account security review.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["password", "google.com", "microsoft.com"]
+        },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "provider", "deviceLabel", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only ArtDesk ID profile document (contains PII email)."
+    },
+    "/users/{userId}/sync/{syncId}": {
+      "schema": { "$ref": "#/entities/SyncPreferences" },
+      "description": "Owner-only Cloud Sync preferences and shortcut positions."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserDevice" },
+      "description": "Owner-only registered device metadata."
+    },
+    "/users/{userId}/loginHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/LoginHistoryEntry" },
+      "description": "Owner-only sign-in audit entries."
+    }
+  }
+}

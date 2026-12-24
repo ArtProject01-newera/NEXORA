@@ -1,0 +1,94 @@
+name: Deploy Firestore Rules
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'firestore.rules'
+      - 'firebase-applet-config.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-rules-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-rules:
+    name: Validate & Deploy firestore.rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify Firebase config and rules exist
+        shell: bash
+        run: |
+          test -f firestore.rules || (echo "::error::firestore.rules not found" && exit 1)
+          test -f firebase-applet-config.json || (echo "::error::firebase-applet-config.json not found" && exit 1)
+
+      - name: Check deployment secret
+        id: auth_check
+        shell: bash
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_JSON }}
+        run: |
+          if [ -z "$GOOGLE_APPLICATION_CREDENTIALS_JSON" ]; then
+            echo "has_secret=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secret GOOGLE_APPLICATION_CREDENTIALS_JSON is not set; skipping Firestore rules deployment."
+          else
+            echo "has_secret=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write temporary service account credential
+        if: steps.auth_check.outputs.has_secret == 'true'
+        shell: bash
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_JSON }}
+        run: |
+          SA_PATH="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$GOOGLE_APPLICATION_CREDENTIALS_JSON" > "$SA_PATH"
+          chmod 600 "$SA_PATH"
+
+      - name: Deploy Firestore security rules
+        if: steps.auth_check.outputs.has_secret == 'true'
+        shell: bash
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: |
+          PROJECT_ID="$(node -e "const c = require('./firebase-applet-config.json'); console.log(c.projectId || '');")"
+          DB_ID="$(node -e "const c = require('./firebase-applet-config.json'); console.log(c.firestoreDatabaseId || '(default)');")"
+
+          if [ -z "$PROJECT_ID" ]; then
+            echo "::error::projectId missing in firebase-applet-config.json"
+            exit 1
+          fi
+
+          DB_ID="$DB_ID" node -e '
+            const fs = require("fs");
+            const cfg = {
+              firestore: {
+                database: process.env.DB_ID,
+                rules: "firestore.rules"
+              }
+            };
+            fs.writeFileSync("firebase.json", JSON.stringify(cfg, null, 2));
+          '
+
+          npx --yes firebase-tools deploy --only firestore:rules --project "$PROJECT_ID" --non-interactive
+
+      - name: Cleanup temporary credentials
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
+          rm -f firebase.json

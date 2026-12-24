@@ -1,0 +1,17 @@
+{
+  "appId": "com.artdesk.launcher",
+  "appName": "NEXORA",
+  "version": "1.0.0-build.5",
+  "versionCode": 5,
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "artdesk.local"
+  },
+  "android": {
+    "backgroundColor": "#05040d",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
