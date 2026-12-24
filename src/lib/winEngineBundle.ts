@@ -21,7 +21,7 @@ import type {
 import { getWinBridge, type NativeWinEngineBridge } from './winEngineProbe';
 import { isNativeAndroid } from './androidBridge';
 
-export const DEFAULT_MANIFEST_PATH = '/winengine-manifest.json';
+export const DEFAULT_MANIFEST_PATH = './winengine-manifest.json';
 
 const SHA256_REGEX = /^[a-fA-F0-9]{64}$/;
 
